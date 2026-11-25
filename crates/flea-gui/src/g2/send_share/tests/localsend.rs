@@ -2,14 +2,19 @@
 use super::*;
 
 #[test]
-fn menu_open_asks_peers_and_machines_nothing_runs_before_it() {
+fn menu_open_asks_machines_but_not_localsend_devices() {
     let mut send = ProviderSend::default();
     let wire = Fake::default();
-    assert!(wire.lines.borrow().is_empty());
     let actions = send.menu_opened(&wire, &facts(), Some(&states()), &[], 0);
-    assert_eq!(wire.lines.borrow().len(), 1);
-    assert!(wire.lines.borrow()[0].contains(r#""op":"peers""#));
-    assert!(send.localsend_checking());
+    assert!(
+        wire.lines
+            .borrow()
+            .iter()
+            .all(|line| !line.contains(r#""op":"peers""#)),
+        "a menu open asked for devices nobody requested: {:?}",
+        wire.lines.borrow()
+    );
+    assert!(!send.localsend_checking(), "a menu open started discovery");
     assert!(send.taildrop_refreshing());
     let run = actions.iter().find_map(|action| match action {
         Action::Run(RunKind::TaildropStatus(_), argv) => Some(argv.clone()),
@@ -20,22 +25,22 @@ fn menu_open_asks_peers_and_machines_nothing_runs_before_it() {
         "timeout --signal=KILL 15 /usr/bin/tailscale status --json"
     );
 }
+
 #[test]
-fn discovery_rests_warm_but_taildrop_asks_every_open() {
+fn a_scan_is_asked_for_once_and_taildrop_still_asks_every_open() {
     let mut send = ProviderSend::default();
     let wire = Fake::default();
     let i18n = english();
-    send.menu_opened(&wire, &facts(), Some(&states()), &[], 1000);
-    send.line(r#"{"t":"localsendpeers","id":1,"peers":[],"reason":"no devices are answering on this network"}"#, &i18n, 1000);
-    assert!(!send.localsend_checking());
-    wire.lines.borrow_mut().clear();
-    let actions = send.menu_opened(&wire, &facts(), Some(&states()), &[], 2000);
+    let actions = send.menu_opened(&wire, &facts(), Some(&states()), &[], 1000);
     assert!(
         wire.lines.borrow().is_empty(),
-        "warm discovery sends nothing"
+        "an open started a process: {:?}",
+        wire.lines.borrow()
     );
+    assert_eq!(status_runs(&actions), 1, "Taildrop asks on open");
+    let quiet = send.menu_opened(&wire, &facts(), Some(&states()), &[], 2000);
     assert_eq!(
-        status_runs(&actions),
+        status_runs(&quiet),
         0,
         "an in-flight status is not asked again, as refresh() returns early"
     );
@@ -53,12 +58,38 @@ fn discovery_rests_warm_but_taildrop_asks_every_open() {
         1,
         "every open asks the machines again"
     );
+
+    // LocalSend only looks when the person asks, and one look at a time.
+    assert!(wire.lines.borrow().is_empty());
+    send.scan_localsend(&wire);
+    let asking = wire.lines.borrow().clone();
+    assert_eq!(asking.len(), 1);
+    assert!(asking[0].contains(r#""op":"peers""#));
+    assert!(send.localsend_checking());
+    send.scan_localsend(&wire);
+    assert_eq!(
+        wire.lines.borrow().len(),
+        1,
+        "a second scan while the first flies asked twice"
+    );
+    send.line(
+        r#"{"t":"localsendpeers","id":1,"peers":[],"reason":"no devices are answering on this network"}"#,
+        &i18n,
+        0,
+    );
+    assert!(!send.localsend_checking());
+    assert!(send.localsend_answered());
+    send.scan_localsend(&wire);
+    assert_eq!(wire.lines.borrow().len(), 2, "scan again asks again");
+    assert!(wire.lines.borrow()[1].contains(r#""id":2"#));
 }
+
 #[test]
 fn a_stale_peer_reply_is_dropped_and_the_matching_one_lands() {
     let mut send = ProviderSend::default();
     let wire = Fake::default();
     send.menu_opened(&wire, &facts(), Some(&states()), &[], 0);
+    send.scan_localsend(&wire);
     let i18n = english();
     send.line(r#"{"t":"localsendpeers","id":9,"peers":[{"name":"Ghost","address":"10.0.0.9"}],"reason":""}"#, &i18n, 0);
     assert!(send.peers_for(Role::LocalSend).is_empty());
@@ -74,50 +105,79 @@ fn a_stale_peer_reply_is_dropped_and_the_matching_one_lands() {
     assert_eq!(peers[0].label, "Clean Lemon");
     assert!(!send.localsend_checking());
 }
-// r1-4: mn1's refresh::Live reads the answered-once state, which must survive a reopen that asks again.
+
 #[test]
-fn an_answered_localsend_stays_answered_while_a_reopen_reads_again() {
+fn a_reopen_keeps_the_last_answer_until_another_scan_is_asked() {
     let mut send = ProviderSend::default();
     let wire = Fake::default();
     let i18n = english();
     send.menu_opened(&wire, &facts(), Some(&states()), &[], 0);
     assert!(
         !send.localsend_answered(),
-        "nothing answered before the first reply"
+        "nothing answered before the first scan"
     );
+    send.scan_localsend(&wire);
     send.line(r#"{"t":"localsendpeers","id":1,"peers":[],"reason":"no devices are answering on this network"}"#, &i18n, 0);
     assert!(send.localsend_answered());
     send.menu_closed();
+    wire.lines.borrow_mut().clear();
     send.menu_opened(&wire, &facts(), Some(&states()), &[], 20_000);
     assert!(
-        send.localsend_checking(),
-        "the warm window ended, so the list is read again"
+        wire.lines.borrow().is_empty(),
+        "a reopen started discovery: {:?}",
+        wire.lines.borrow()
     );
+    assert!(!send.localsend_checking(), "a reopen does not look again");
     assert!(
         send.localsend_answered(),
-        "one answer exists, so the row is not dimmed while it is read"
+        "one answer exists, so the flyout says what it found"
     );
-    send.line(
-        r#"{"t":"localsendpeers","id":2,"peers":[],"reason":""}"#,
-        &i18n,
-        20_000,
-    );
-    assert!(!send.localsend_checking());
+    send.scan_localsend(&wire);
+    assert!(send.localsend_checking(), "a scan asked for looks now");
+    assert_eq!(wire.lines.borrow().len(), 1);
 }
+
+#[test]
+fn a_local_send_that_already_runs_is_a_neutral_answer() {
+    let mut send = ProviderSend::default();
+    let wire = Fake::default();
+    let i18n = english();
+    send.menu_opened(&wire, &facts(), Some(&states()), &[], 0);
+    send.scan_localsend(&wire);
+    let line = format!(
+        r#"{{"t":"localsendpeers","id":1,"peers":[],"reason":"{}"}}"#,
+        flea::ui_logic_send_share::localsend::RUNNING
+    );
+    send.line(&line, &i18n, 0);
+    assert!(!send.localsend_checking());
+    assert!(send.localsend_answered());
+    assert!(send.localsend_running());
+    assert!(send.peers_for(Role::LocalSend).is_empty());
+    send.scan_localsend(&wire);
+    assert!(!send.localsend_running(), "a new scan clears the note");
+    assert!(send.localsend_checking());
+}
+
 #[test]
 fn an_uninstalled_localsend_forgets_its_answer_and_its_peers() {
     let mut send = ProviderSend::default();
     let wire = Fake::default();
     let i18n = english();
     send.menu_opened(&wire, &facts(), Some(&states()), &[], 0);
+    send.scan_localsend(&wire);
     send.line(r#"{"t":"localsendpeers","id":1,"peers":[{"name":"Clean Lemon","address":"192.168.21.23"}],"reason":""}"#, &i18n, 0);
     assert!(send.localsend_answered());
     let mut gone = facts();
     gone.localsend_command = String::new();
     send.menu_opened(&wire, &gone, Some(&states()), &[], 30_000);
     assert!(!send.localsend_answered());
+    assert!(!send.localsend_running());
     assert!(send.peers_for(Role::LocalSend).is_empty());
+    wire.lines.borrow_mut().clear();
+    send.scan_localsend(&wire);
+    assert!(wire.lines.borrow().is_empty(), "a gone CLI is not asked");
 }
+
 #[test]
 fn a_localsend_send_says_its_dispatch_once_then_its_verdict_once() {
     let mut send = ProviderSend::default();
@@ -133,9 +193,9 @@ fn a_localsend_send_says_its_dispatch_once_then_its_verdict_once() {
             false
         )]
     );
-    assert!(wire.lines.borrow()[1].contains(r#""op":"send""#));
+    assert!(wire.lines.borrow()[0].contains(r#""op":"send""#));
     let said = send.line(
-        r#"{"t":"localsendsent","id":2,"ok":true,"reason":""}"#,
+        r#"{"t":"localsendsent","id":1,"ok":true,"reason":""}"#,
         &i18n,
         0,
     );
@@ -148,7 +208,7 @@ fn a_localsend_send_says_its_dispatch_once_then_its_verdict_once() {
     );
     assert!(send
         .line(
-            r#"{"t":"localsendsent","id":2,"ok":false,"reason":"late"}"#,
+            r#"{"t":"localsendsent","id":1,"ok":false,"reason":"late"}"#,
             &i18n,
             0
         )
@@ -161,6 +221,7 @@ fn a_localsend_send_says_its_dispatch_once_then_its_verdict_once() {
         )
         .is_empty());
 }
+
 // r1-12: a finished send keeps no paths, so a 1,204-file transfer is not held for the window's life.
 #[test]
 fn a_finished_localsend_send_leaves_the_live_list() {
@@ -171,12 +232,13 @@ fn a_finished_localsend_send_leaves_the_live_list() {
     send.send_localsend(&wire, "Clean Lemon", &["/home/gm/a.txt".to_string()], &i18n);
     assert_eq!(send.live_sends(), 1);
     send.line(
-        r#"{"t":"localsendsent","id":2,"ok":true,"reason":""}"#,
+        r#"{"t":"localsendsent","id":1,"ok":true,"reason":""}"#,
         &i18n,
         0,
     );
     assert_eq!(send.live_sends(), 0, "a finished send keeps no paths");
 }
+
 #[test]
 fn an_empty_pick_and_a_dead_wire_each_say_their_sentence() {
     let mut send = ProviderSend::default();
@@ -194,6 +256,7 @@ fn an_empty_pick_and_a_dead_wire_each_say_their_sentence() {
         "a dead wire is the host's lost-backend path, never a missing CLI"
     );
 }
+
 // r1-11: a dead backend is no missing CLI; the CLI may well be installed, so the bar says nothing here.
 #[test]
 fn r1_11_a_dead_wire_says_nothing() {
@@ -208,6 +271,7 @@ fn r1_11_a_dead_wire_says_nothing() {
         "a dead wire was reported as a missing CLI: {actions:?}"
     );
 }
+
 // The provider's own reason words a gone CLI; without one the catalog sentence names the CLI.
 #[test]
 fn a_gone_localsend_cli_says_why_it_left() {
@@ -235,6 +299,7 @@ fn a_gone_localsend_cli_says_why_it_left() {
         )]
     );
 }
+
 // r2-4: LocalSend.qml send() refuses an empty peer and LocalSend.js words it with missing().
 #[test]
 fn r2_e_an_empty_localsend_peer_writes_nothing() {
@@ -262,6 +327,8 @@ fn a_dead_backend_ends_discovery_and_loses_live_sends() {
     let wire = Fake::default();
     send.menu_opened(&wire, &facts(), Some(&states()), &[], 0);
     let i18n = english();
+    send.scan_localsend(&wire);
+    assert!(send.localsend_checking());
     send.send_localsend(&wire, "Clean Lemon", &["/home/gm/a.txt".to_string()], &i18n);
     send.backend_dead();
     assert!(!send.localsend_checking());

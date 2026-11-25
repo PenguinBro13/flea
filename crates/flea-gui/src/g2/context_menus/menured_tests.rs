@@ -1,4 +1,4 @@
-//! GM 2026-10-29: an app row that cannot answer (LocalSend with no devices, Dropbox signed out, Taildrop) draws its label red and no state word, so the menu keeps its size.
+//! GM 2026-10-29: an app row that cannot answer (Dropbox signed out, Taildrop) draws its label red and no state word, so the menu keeps its size. LocalSend's empty list is a scan offer instead.
 use super::{
     lines::{Env, Ink},
     menu::{Card, Face, Menu},
@@ -40,7 +40,6 @@ fn context(answering: bool) -> Context {
             "signedOut".into()
         },
         localsend_installed: true,
-        localsend_peers: if answering { peer() } else { Vec::new() },
         dropbox_installed: true,
         dropbox_path: if answering {
             "/home/test/Dropbox".into()
@@ -114,6 +113,15 @@ fn an_unavailable_app_row_reads_red_with_no_state_word_and_the_menu_keeps_its_si
             );
             for row in &gone {
                 assert!(!row.1, "{:?} draws no state word", row.0);
+                if row.0 == Some(Brand::LocalSend) {
+                    // LocalSend looks only when asked, so no devices yet offers a scan rather than reading red.
+                    assert!(
+                        !row.2,
+                        "{:?} offers its scan without the failure red",
+                        row.0
+                    );
+                    continue;
+                }
                 assert!(row.2, "{:?} draws its label in the theme's red", row.0);
             }
             assert_eq!(
@@ -131,9 +139,9 @@ fn an_unavailable_app_row_reads_red_with_no_state_word_and_the_menu_keeps_its_si
             assert!(
                 down.entries
                     .iter()
-                    .filter(|e| e.brand.is_some())
+                    .filter(|e| e.brand.is_some() && e.brand != Some(Brand::LocalSend))
                     .all(|e| e.disabled),
-                "the rows stay unavailable"
+                "the rows apart from LocalSend's scan offer stay unavailable"
             );
             assert_eq!(down.frame.w, up.frame.w, "the menu keeps its original size");
         })

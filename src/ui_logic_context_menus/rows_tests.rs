@@ -287,33 +287,21 @@ fn provider_rows_and_state_words() {
         "true|true|undefined".into(),
     );
     check(
-        "LocalSend with nobody answering is red and wordless",
+        "LocalSend with nobody asked yet offers a scan and stays live",
         red(&|p| p.localsend_installed = true, "localsend"),
-        "true|true|undefined".into(),
-    );
-    check(
-        "LocalSend on a folder with a device answering stays live, as v0.3.12 MenuContext.js hands it every peer",
-        red(
-            &|p| {
-                p.localsend_installed = true;
-                p.localsend_peers = vec![peer("box", "Box")];
-                p.row_is_file = false;
-                p.row_is_image = false
-            },
-            "localsend",
-        ),
         "false|false|undefined".into(),
     );
+    // The devices left the menu with the flyout: the row is an ordinary leaf that opens a card.
+    let built = listing_entries(&st(|p| {
+        p.localsend_installed = true;
+        p.row_is_file = false;
+        p.row_is_image = false
+    }));
+    let leaf = entry(&built, "localsend").expect("the LocalSend row");
     check(
-        "LocalSend still being read is dimmed and says nothing",
-        red(
-            &|p| {
-                p.localsend_installed = true;
-                p.localsend_checking = true
-            },
-            "localsend",
-        ),
-        "true|false|undefined".into(),
+        "and it carries no submenu of its own to hover, whatever the listing chose",
+        leaf.submenu.is_none(),
+        true,
     );
     for code in ["signedOut", "notRunning", "", "readFailed", "statusFailed"] {
         check(
@@ -724,8 +712,6 @@ fn drawn(known: Option<&Settled>, live: &Live) -> Vec<Entry> {
         p.dropbox_path = view.dropbox_path;
         p.dropbox_refreshing = view.dropbox_refreshing;
         p.localsend_installed = true;
-        p.localsend_peers = vec![peer("Phone", "Phone")];
-        p.localsend_checking = view.localsend_checking;
     }))
 }
 
@@ -811,8 +797,6 @@ fn refresh_keeps_rows_and_cursor() {
         taildrop_peers: vec![peer("box", "Box")],
         dropbox_installed: true,
         dropbox_path: "/tmp/Dropbox".into(),
-        localsend_checking: false,
-        localsend_answered: true,
     };
     let known = settle(&answer);
     let before = drawn(Some(&known), &answer);
@@ -820,7 +804,6 @@ fn refresh_keeps_rows_and_cursor() {
         refreshing: true,
         taildrop_peers: Vec::new(),
         dropbox_path: String::new(),
-        localsend_checking: true,
         ..answer.clone()
     };
     let during = drawn(Some(&known), &reading);
@@ -895,13 +878,7 @@ fn refresh_keeps_rows_and_cursor() {
         ),
         "dropbox|true".into(),
     );
-    let first = drawn(
-        None,
-        &Live {
-            localsend_answered: false,
-            ..reading.clone()
-        },
-    );
+    let first = drawn(None, &reading);
     let dim = |a: &str| {
         (
             entry(&first, a).unwrap().disabled,
@@ -914,7 +891,7 @@ fn refresh_keeps_rows_and_cursor() {
         (true, false),
     );
     check("and Dropbox", dim("dropbox"), (true, false));
-    check("and LocalSend", dim("localsend"), (true, false));
+    check("and LocalSend stays live from the first draw", dim("localsend"), (false, false));
     let reinstalled = drawn(
         Some(&settle(&Live {
             taildrop_installed: false,

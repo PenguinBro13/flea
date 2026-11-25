@@ -124,8 +124,6 @@ pub struct Context {
     pub taildrop_refreshing: bool,
     pub taildrop_code: String,
     pub localsend_installed: bool,
-    pub localsend_peers: Vec<Peer>,
-    pub localsend_checking: bool,
     pub rclone_remotes: Vec<String>,
     pub dropbox_installed: bool,
     pub dropbox_path: String,
@@ -429,12 +427,9 @@ fn available(e: &mut Entry, spec: &Spec, p: &Context, kind: Kind) -> bool {
         if !p.localsend_installed {
             return false;
         }
-        provider(
-            e,
-            Brand::LocalSend,
-            &p.localsend_peers,
-            p.localsend_checking,
-        );
+        // Discovery lives in the card this leaf opens, so the row itself stays an ordinary one.
+        e.brand = Some(Brand::LocalSend);
+        e.glyph = None;
     }
     if action == "dropbox" || action == "sharelink" {
         if !p.dropbox_installed

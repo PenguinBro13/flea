@@ -10,8 +10,6 @@ pub struct Live {
     pub taildrop_peers: Vec<Peer>,
     pub dropbox_installed: bool,
     pub dropbox_path: String,
-    pub localsend_checking: bool,
-    pub localsend_answered: bool,
 }
 
 /// A finished refresh's answer, which later opens draw while their own refresh runs behind them.
@@ -38,7 +36,6 @@ pub struct View {
     pub taildrop_refreshing: bool,
     pub dropbox_path: String,
     pub dropbox_refreshing: bool,
-    pub localsend_checking: bool,
 }
 
 // A kept answer for the same install state stands in while a refresh runs.
@@ -52,7 +49,6 @@ pub fn provider_view(known: Option<&Settled>, now: &Live) -> View {
         taildrop_refreshing: now.refreshing && taildrop.is_none(),
         dropbox_path: dropbox.map_or_else(|| now.dropbox_path.clone(), |k| k.dropbox_path.clone()),
         dropbox_refreshing: now.refreshing && dropbox.is_none(),
-        localsend_checking: now.localsend_checking && !now.localsend_answered,
     }
 }
 
@@ -102,7 +98,8 @@ pub fn refreshed_cursor(
             .as_deref()
             .unwrap_or(&[])
             .iter()
-            .position(|leaf| leaf.id == old_target.id && !leaf.disabled),
+            // A chosen leaf that becomes a busy wait keeps its flyout, as a scan asked for does.
+            .position(|leaf| leaf.id == old_target.id && (!leaf.disabled || leaf.busy)),
         _ => None,
     };
     // A flyout that held only a waiting row (AirDrop's Looking for devices…) stays open on the leaves that replace it.

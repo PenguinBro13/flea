@@ -12,6 +12,8 @@ pub mod ipc;
 pub(crate) mod join;
 #[cfg(test)]
 mod join_tests;
+#[path = "localsend_ask.rs"]
+mod localsend_ask;
 mod picker;
 pub(crate) mod reader;
 pub mod seams;
@@ -41,13 +43,14 @@ pub struct ProviderSend {
     hidden: Vec<String>,
     // The facts the open menu was handed, kept so a plugin toggle re-derives rows without a spawn.
     facts: Facts,
-    // LocalSend discovery: asked on menu open, kept warm, answered once.
+    // LocalSend discovery: asked only when the person asks, then kept until the next scan.
     ls_asking: Option<u64>,
     ls_peers: Vec<Peer>,
     ls_reason: String,
     ls_checking: bool,
     ls_answered_once: bool,
-    ls_asked_at_ms: Option<u64>,
+    // The last answer said another LocalSend already owns discovery's port.
+    ls_running: bool,
     // Taildrop: asked on menu open like its machines; no warm window, as ui/Taildrop.qml asks.
     td_peers: Vec<Peer>,
     td_addresses: std::collections::HashMap<String, String>,

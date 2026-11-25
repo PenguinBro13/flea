@@ -226,6 +226,10 @@ pub fn peers(limit: Duration) -> Result<Vec<Peer>, String> {
             }
         }
     };
+    // Another LocalSend already owns the port, so the CLI could only refuse; say why without spawning it.
+    if !host_port_free(PORT) {
+        return Err(flea::ui_logic_send_share::localsend::RUNNING.into())
+    }
     let (master, slave) = open_pty()?;
     let mut child = spawn(COMMAND, &[], &slave)?;
     let keys = master.try_clone()
@@ -409,6 +413,15 @@ impl Watch {
 const PEERS_LIMIT: Duration = Duration::from_secs(4);
 const SEND_LIMIT: Duration = Duration::from_secs(45);
 
+// LocalSend binds this port for its announcements; the app on the box holds it already.
+const PORT: u16 = 53317;
+
+// A listener or a datagram socket already on the port would stop the CLI's own bind, so both decide.
+fn host_port_free(port: u16) -> bool {
+    std::net::TcpListener::bind(("0.0.0.0", port)).is_ok()
+        && std::net::UdpSocket::bind(("0.0.0.0", port)).is_ok()
+}
+
 // The one line the client hears, for either leg. Sample: {"t":"localsendpeers","id":3,"peers":[
 // {"name":"Clean Lemon","address":"192.168.21.23"}],"reason":""}
 pub fn request(op: String, peer: String, paths: Vec<String>, id: usize, replies: std::sync::mpsc::Sender<crate::backend::opsreq::OpMsg>) {
@@ -444,3 +457,7 @@ mod tests;
 #[cfg(test)]
 #[path = "localsend_wording_tests.rs"]
 mod wording;
+
+#[cfg(test)]
+#[path = "localsend_port_tests.rs"]
+mod port;

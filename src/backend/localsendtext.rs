@@ -85,7 +85,7 @@ pub fn refusal(text: &str) -> Option<String> {
     let line = text.lines().find(|l| l.trim_start().starts_with("Error:"))?;
     let said = line.trim().trim_start_matches("Error:").trim();
     if said.contains("Address already in use") {
-        return Some("LocalSend is already running. Close it, then try again.".into())
+        return Some(flea::ui_logic_send_share::localsend::RUNNING.into())
     }
     Some(format!("LocalSend could not start: {}.", said.trim_end_matches('.')))
 }

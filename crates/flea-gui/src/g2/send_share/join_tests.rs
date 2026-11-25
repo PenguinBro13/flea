@@ -64,6 +64,16 @@ fn feed(shell: &Entity<Shell>, cx: &mut VisualTestContext, side: usize, line: &s
     });
 }
 
+// Asks one side's sender to scan, the way the provider flyout's scan leaf does.
+fn scan(shell: &Entity<Shell>, cx: &mut VisualTestContext, side: usize) {
+    shell.update_in(cx, |shell, _, _| {
+        let backend = shell.panes[side]
+            .as_ref()
+            .and_then(|host| host.backend.as_ref());
+        shell.menu.providers.sides[side].scan_localsend(&super::join::Pipe(backend));
+    });
+}
+
 // Opens the file menu on one side and answers its facts ask; returns the menu's capture.
 fn open(
     shell: &Entity<Shell>,
@@ -125,6 +135,29 @@ fn open_at(
     captured
 }
 
+// A key as the window hands it, for driving the LocalSend card.
+fn card_key(word: &str) -> gpui::KeyDownEvent {
+    gpui::KeyDownEvent {
+        keystroke: gpui::Keystroke::parse(word).unwrap(),
+        is_held: false,
+        prefer_character_input: false,
+    }
+}
+
+// The number a line carries for `field`.
+fn number(line: &str, field: &str) -> u64 {
+    line.split(&format!(r#""{field}":"#))
+        .nth(1)
+        .unwrap()
+        .trim_start_matches('"')
+        .split([',', '}'])
+        .next()
+        .unwrap()
+        .trim_matches('"')
+        .parse()
+        .unwrap()
+}
+
 fn peer_names(shell: &Entity<Shell>, cx: &mut VisualTestContext, side: usize) -> Vec<String> {
     shell.read_with(cx, |shell, _| {
         shell.menu.providers.sides[side]
@@ -145,12 +178,19 @@ fn m9_integ_two_provider_backends_cannot_consume_each_others_reply(cx: &mut Test
         shell
     });
     let first = open(&shell, cx, 0, &mut left_lines);
+    assert!(
+        with(&drain(&mut left_lines), "\"op\":\"peers\"").is_empty(),
+        "an open asked for devices nobody requested"
+    );
+    scan(&shell, cx, 0);
     let asked = with(&drain(&mut left_lines), "\"op\":\"peers\"");
     assert_eq!(
         asked,
         vec![r#"{"c":"localsend","op":"peers","peer":"","paths":[],"id":1}"#.to_string()]
     );
     open(&shell, cx, 1, &mut right_lines);
+    assert!(with(&drain(&mut right_lines), "\"op\":\"peers\"").is_empty());
+    scan(&shell, cx, 1);
     let asked = with(&drain(&mut right_lines), "\"op\":\"peers\"");
     // Each backend numbers its own requests, so both discovery asks carry id 1.
     assert_eq!(
@@ -179,7 +219,7 @@ fn m9_integ_two_provider_backends_cannot_consume_each_others_reply(cx: &mut Test
     feed(&shell, cx, 0, &peers(1, "Ghost"));
     assert_eq!(peer_names(&shell, cx, 0), vec!["Phone A".to_string()]);
 
-    // The checked LocalSend row on side 0 writes its send on side 0's pipe only.
+    // The checked LocalSend row on side 0 opens its card, which sends on side 0's pipe only.
     let claimed = Rc::new(Cell::new(false));
     let chosen = Chosen {
         captured: Captured {
@@ -187,33 +227,44 @@ fn m9_integ_two_provider_backends_cannot_consume_each_others_reply(cx: &mut Test
             ..first
         },
         action: "localsend".into(),
-        leaf: "Phone A".into(),
+        leaf: String::new(),
         paths: vec!["/files/a.txt".into()],
         claimed: Rc::clone(&claimed),
     };
     shell.update_in(cx, |_, _, cx| cx.emit(chosen));
     cx.run_until_parked();
     assert!(claimed.get(), "the provider join claims its row");
+    assert!(
+        shell.read_with(cx, |shell, _| shell.localsend_showing()),
+        "the leaf on side 0 opened the card"
+    );
+    // It looks again, is answered on side 0, and the pick writes its send with its own request id.
+    let looks = with(&drain(&mut left_lines), "\"op\":\"peers\"");
+    let look = looks.last().expect("the card asked discovery").clone();
+    feed(&shell, cx, 0, &peers(number(&look, "id"), "Phone A"));
+    shell.update_in(cx, |shell, window, cx| {
+        assert!(
+            shell.localsend_key(&card_key("enter"), window, cx),
+            "the card took the pick"
+        );
+    });
     let sent = with(&drain(&mut left_lines), "\"op\":\"send\"");
-    assert_eq!(
-        sent,
-        vec![
-            r#"{"c":"localsend","op":"send","peer":"Phone A","paths":["/files/a.txt"],"id":2}"#
-                .to_string()
-        ]
+    assert_eq!(sent.len(), 1, "the card sent once: {sent:?}");
+    let request = number(&sent[0], "id");
+    assert!(
+        sent[0].contains(r#""peer":"Phone A""#) && sent[0].contains("/files/a.txt"),
+        "the send carried the side's device and paths: {}",
+        sent[0]
     );
     assert!(with(&drain(&mut right_lines), "\"op\":\"send\"").is_empty());
+    let verdict =
+        |ok: bool| format!(r#"{{"t":"localsendsent","id":{request},"ok":{ok},"reason":""}}"#);
     let live = |shell: &Entity<Shell>, cx: &mut VisualTestContext, side: usize| {
         shell.read_with(cx, |shell, _| shell.menu.providers.sides[side].live_sends())
     };
     assert_eq!(live(&shell, cx, 0), 1);
     // Side 1's verdict for the same id never ends side 0's send.
-    feed(
-        &shell,
-        cx,
-        1,
-        r#"{"t":"localsendsent","id":2,"ok":true,"reason":""}"#,
-    );
+    feed(&shell, cx, 1, &verdict(true));
     assert_eq!(
         live(&shell, cx, 0),
         1,
@@ -224,19 +275,9 @@ fn m9_integ_two_provider_backends_cannot_consume_each_others_reply(cx: &mut Test
         shell.receive(1, BackendEvent::Drained, window, cx)
     });
     assert_eq!(live(&shell, cx, 0), 1);
-    feed(
-        &shell,
-        cx,
-        0,
-        r#"{"t":"localsendsent","id":2,"ok":true,"reason":""}"#,
-    );
+    feed(&shell, cx, 0, &verdict(true));
     assert_eq!(live(&shell, cx, 0), 0, "the matching verdict ends the send");
-    feed(
-        &shell,
-        cx,
-        0,
-        r#"{"t":"localsendsent","id":2,"ok":false,"reason":"late"}"#,
-    );
+    feed(&shell, cx, 0, &verdict(false));
     assert_eq!(live(&shell, cx, 0), 0);
 }
 
@@ -247,6 +288,8 @@ fn provider_rows_reach_the_menu_only_while_installed_and_their_plugin_is_on(
     let (left, mut lines) = Backend::test_lines();
     let (shell, cx) = cx.add_window_view(|_, cx| shell_with(left, cx));
     open(&shell, cx, 0, &mut lines);
+    scan(&shell, cx, 0);
+    assert_eq!(with(&drain(&mut lines), "\"op\":\"peers\"").len(), 1);
     feed(&shell, cx, 0, &peers(1, "Phone A"));
     let context = |shell: &Entity<Shell>, cx: &mut VisualTestContext| {
         shell.read_with(cx, |shell, _| {
@@ -257,7 +300,13 @@ fn provider_rows_reach_the_menu_only_while_installed_and_their_plugin_is_on(
     };
     let shown = context(&shell, cx);
     assert!(shown.localsend_installed);
-    assert_eq!(shown.localsend_peers.len(), 1);
+    assert_eq!(
+        shell.read_with(cx, |shell, _| shell.menu.providers.sides[0]
+            .peers_for(flea::ui_logic_send_share::providers::Role::LocalSend)
+            .len()),
+        1,
+        "the answer sits with the sender, which is where the card reads it"
+    );
     assert!(
         !shown.taildrop_installed && !shown.dropbox_installed,
         "uninstalled providers draw no row"
@@ -270,7 +319,7 @@ fn provider_rows_reach_the_menu_only_while_installed_and_their_plugin_is_on(
     open(&shell, cx, 0, &mut lines);
     assert!(with(&drain(&mut lines), "\"op\":\"peers\"").is_empty());
     let hidden = context(&shell, cx);
-    assert!(!hidden.localsend_installed && hidden.localsend_peers.is_empty());
+    assert!(!hidden.localsend_installed);
 }
 
 // A Taildrop send's own thread reports back: a send that fails to start or exits non-zero leaves its sentence as an error.

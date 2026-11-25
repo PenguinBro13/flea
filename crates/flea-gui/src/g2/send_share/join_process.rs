@@ -6,7 +6,7 @@ use std::process::{Command, Stdio};
 
 impl Shell {
     // Says go to the footer; runs leave the UI thread and answer back on this side's sender.
-    pub(in crate::g2::send_share) fn provider_actions(
+    pub(crate) fn provider_actions(
         &mut self,
         side: usize,
         actions: Vec<Action>,

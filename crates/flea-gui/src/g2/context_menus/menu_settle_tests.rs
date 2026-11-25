@@ -47,8 +47,6 @@ fn context(reading: bool, answering: bool) -> Context {
         taildrop_peers: if reading { Vec::new() } else { peers() },
         taildrop_refreshing: reading,
         localsend_installed: true,
-        localsend_peers: if reading { Vec::new() } else { peers() },
-        localsend_checking: reading,
         dropbox_installed: true,
         dropbox_path: if answering && !reading {
             "/home/test/Dropbox".into()
@@ -131,22 +129,44 @@ fn s11j4_an_app_row_reading_draws_at_rest_and_settles_once(cx: &mut TestAppConte
                 );
                 assert_eq!(
                     read.2,
-                    (false, false),
-                    "{:?} stays out of the keys' and the pointer's way while it reads",
+                    if read.0 == Some(Brand::LocalSend) {
+                        // A scan in flight keeps LocalSend reachable to show its Looking row.
+                        (true, true)
+                    } else {
+                        (false, false)
+                    },
+                    "{:?} stays out of the keys' and the pointer's way while it reads, but LocalSend shows its scan",
                     read.0
                 );
-                assert_eq!(
-                    down.1,
-                    Look::Red,
-                    "{:?} settles red with no devices",
-                    down.0
-                );
-                assert_eq!(
-                    down.2,
-                    (false, false),
-                    "{:?} with no devices stays skipped",
-                    down.0
-                );
+                let asks = down.0 == Some(Brand::LocalSend);
+                if asks {
+                    // LocalSend asks only when the person scans, so no devices yet is an offer, never a failure.
+                    assert_eq!(
+                        down.1,
+                        Look::Rest,
+                        "{:?} with no scan yet stays at rest",
+                        down.0
+                    );
+                    assert_eq!(
+                        down.2,
+                        (true, true),
+                        "{:?} still takes keys and pointer to offer its scan",
+                        down.0
+                    );
+                } else {
+                    assert_eq!(
+                        down.1,
+                        Look::Red,
+                        "{:?} settles red with no devices",
+                        down.0
+                    );
+                    assert_eq!(
+                        down.2,
+                        (false, false),
+                        "{:?} with no devices stays skipped",
+                        down.0
+                    );
+                }
                 assert_eq!(up.1, Look::Rest, "{:?} settles plain with a device", up.0);
                 assert_eq!(
                     up.2,

@@ -1,6 +1,20 @@
 use super::*;
 use crate::g2::send_share::seams::Wire;
 use flea::ui_logic_send_share::providers::{Facts, Role};
+use gpui::Keystroke;
+
+// A key as the window would hand it, which is how the card is driven here.
+fn key(word: &str) -> gpui::KeyDownEvent {
+    gpui::KeyDownEvent {
+        keystroke: Keystroke::parse(word).unwrap(),
+        is_held: false,
+        prefer_character_input: false,
+    }
+}
+
+fn enter() -> gpui::KeyDownEvent {
+    key("enter")
+}
 
 struct Pipe;
 impl Wire for Pipe {
@@ -27,6 +41,7 @@ fn ready_builtins(fixture: &Fixture, cx: &mut TestAppContext) {
             &[],
             0,
         );
+        sender.scan_localsend(&Pipe);
         sender.line(r#"{"t":"localsendpeers","id":1,"peers":[{"name":"Receiver","address":"10.0.0.2"}],"reason":""}"#, &shell.locale.catalog, 0);
         sender.taildrop_done(1, 0, r#"{"BackendState":"Running","Self":{"Capabilities":["https://tailscale.com/cap/file-sharing"]},"Peer":{"peer":{"HostName":"Receiver","DNSName":"receiver.invalid.","Online":true,"TaildropTarget":1}}}"#, "", &shell.locale.catalog);
         shell.plugin_fixture_dropbox(1, "Up to date");
@@ -49,8 +64,37 @@ fn plugin_menu_runtime_builtins_use_declared_targets_and_localsend_receives_the_
         .iter()
         .any(|r| r.id == "taildrop" && r.action == "plugin-send:flea.tailscale" && !r.disabled));
     assert!(entries.iter().any(|r| r.id == "dropbox" && !r.disabled));
-    let validate = fixture.choose(cx, "localsend", "Receiver").unwrap();
+    // The row is an ordinary leaf: it hands the marked files to the card, which sends them.
+    let validate = fixture.choose(cx, "localsend", "").unwrap();
     fixture.validated(cx, &validate, &[root.join("notes.txt")]);
+    let look = fixture
+        .drain()
+        .into_iter()
+        .find(|r| {
+            r.get("c").and_then(Json::as_str) == Some("localsend")
+                && r.get("op").and_then(Json::as_str) == Some("peers")
+        })
+        .expect("the card asked discovery");
+    let id = look.get("id").cloned().unwrap();
+    fixture.feed(
+        cx,
+        Json::Obj(vec![
+            ("t".into(), Json::Str("localsendpeers".into())),
+            ("id".into(), id),
+            (
+                "peers".into(),
+                Json::Arr(vec![Json::Obj(vec![(
+                    "name".into(),
+                    Json::Str("Receiver".into()),
+                )])]),
+            ),
+            ("reason".into(), Json::Str(String::new())),
+        ]),
+    );
+    update(cx, fixture.handle, |shell, window, cx| {
+        assert!(shell.localsend_showing(), "the leaf opened the card");
+        shell.localsend_key(&enter(), window, cx);
+    });
     let send = fixture
         .drain()
         .into_iter()
@@ -65,6 +109,10 @@ fn plugin_menu_runtime_builtins_use_declared_targets_and_localsend_receives_the_
             root.join("notes.txt").to_string_lossy().into()
         )]))
     );
+    update(cx, fixture.handle, |shell, window, cx| {
+        shell.localsend_key(&key("escape"), window, cx);
+        assert!(!shell.localsend_showing());
+    });
     for (id, row) in [
         ("flea.localsend", "localsend"),
         ("flea.tailscale", "taildrop"),
@@ -148,6 +196,7 @@ fn plugin_menu_runtime_builtin_unavailable_rows_have_no_state_word_and_keep_the_
             &[],
             20_000,
         );
+        sender.scan_localsend(&Pipe);
         sender.line(
             r#"{"t":"localsendpeers","id":2,"peers":[],"reason":"offline"}"#,
             &shell.locale.catalog,
@@ -178,6 +227,21 @@ fn plugin_menu_runtime_builtin_unavailable_rows_have_no_state_word_and_keep_the_
             "every unavailable row stays in the menu"
         );
         for (row, line) in brands {
+            if row.brand == Some(flea::ui_logic_context_menus::entry::Brand::LocalSend) {
+                // An empty scan answer offers another scan, so this row never takes the failure red.
+                assert!(!row.disabled, "LocalSend still offers its scan");
+                assert!(line.word.is_none(), "LocalSend has no state word");
+                assert_ne!(
+                    line.ink,
+                    crate::g2::context_menus::lines::Ink::Errored,
+                    "LocalSend's empty answer is neutral"
+                );
+                assert_eq!(
+                    line.wanted,
+                    widths.iter().find(|(id, _)| id == &row.id).unwrap().1
+                );
+                continue;
+            }
             assert!(row.disabled, "{} remains unavailable", row.id);
             assert!(line.word.is_none(), "{} has no state word", row.id);
             assert_eq!(line.ink, crate::g2::context_menus::lines::Ink::Errored);

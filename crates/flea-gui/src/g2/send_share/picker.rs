@@ -10,7 +10,7 @@ use flea::ui_logic_send_share::{dropbox, localsend, share, taildrop, wire, Send}
 pub(super) const STATUS_TIMEOUT_SECS: usize = 15;
 
 impl ProviderSend {
-    // A file menu open refreshes LocalSend by its warm policy and Taildrop now; nothing polls while shut.
+    // A file menu open refreshes Taildrop and Dropbox now; LocalSend waits to be asked, and nothing polls while shut.
     pub fn menu_opened(
         &mut self,
         wire: &dyn Wire,
@@ -24,11 +24,11 @@ impl ProviderSend {
 
     pub(super) fn menu_refresh(
         &mut self,
-        wire: &dyn Wire,
+        _wire: &dyn Wire,
         facts: &Facts,
         states: Option<&[ProviderState]>,
         hidden: &[String],
-        now_ms: u64,
+        _now_ms: u64,
         only: Option<Role>,
     ) -> Vec<Action> {
         self.hidden = hidden.to_vec();
@@ -50,16 +50,8 @@ impl ProviderSend {
         if facts.localsend_command.is_empty() {
             self.ls_peers.clear();
             self.ls_answered_once = false;
+            self.ls_running = false;
             self.ls_reason.clear();
-        } else if self.row_on(Role::LocalSend)
-            && only.is_none()
-            && localsend::should_refresh(true, self.ls_checking, self.ls_asked_at_ms, now_ms)
-        {
-            let id = self.request_id();
-            if wire.send(wire::peers_line(id)) {
-                self.ls_asking = Some(id);
-                self.ls_checking = true;
-            }
         }
         // One status process at a time, as ui/Taildrop.qml holds; a menu opened over it waits.
         if self.row_on(Role::Tailscale) && only.is_none_or(|role| role == Role::Tailscale) {
@@ -81,6 +73,20 @@ impl ProviderSend {
     pub fn menu_closed(&mut self) {
         // The status run outlives the menu, as the QML singleton does; only a menu still open asks again.
         self.menu_open = false;
+    }
+
+    // A scan the person asked for: one at a time, with no warm window, and none when the row is gone.
+    pub fn scan_localsend(&mut self, wire: &dyn Wire) {
+        if self.ls_checking || !self.row_on(Role::LocalSend) {
+            return;
+        }
+        let id = self.request_id();
+        if wire.send(wire::peers_line(id)) {
+            self.ls_asking = Some(id);
+            self.ls_checking = true;
+            self.ls_running = false;
+            self.ls_reason.clear();
+        }
     }
 
     // A plugin switch while the menu stays open re-derives the rows from the stored facts, no runs.
@@ -123,14 +129,14 @@ impl ProviderSend {
     }
 
     // One backend line in; the same line stays unclaimed for op1's Jobs projection at join.
-    pub fn line(&mut self, text: &str, i18n: &I18n, now_ms: u64) -> Vec<Action> {
+    pub fn line(&mut self, text: &str, i18n: &I18n, _now_ms: u64) -> Vec<Action> {
         let mut out = Vec::new();
         match wire::parse_line(text) {
             Some(wire::Event::Peers { id, peers, reason }) if self.ls_asking == Some(id) => {
                 self.ls_asking = None;
                 self.ls_checking = false;
                 self.ls_answered_once = true;
-                self.ls_asked_at_ms = Some(now_ms);
+                self.ls_running = reason == localsend::RUNNING;
                 self.builds.set(self.builds.get() + 1);
                 self.ls_peers = peers
                     .iter()

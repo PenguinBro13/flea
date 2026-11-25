@@ -40,8 +40,6 @@ impl Default for Context {
             taildrop_refreshing: false,
             taildrop_code: String::new(),
             localsend_installed: false,
-            localsend_peers: Vec::new(),
-            localsend_checking: false,
             rclone_remotes: Vec::new(),
             dropbox_installed: false,
             dropbox_path: String::new(),

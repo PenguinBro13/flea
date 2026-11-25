@@ -22,6 +22,8 @@ mod process;
 #[derive(Default)]
 pub(crate) struct Senders {
     pub(crate) sides: [ProviderSend; 2],
+    /// Send with LocalSend's card: one over the window, on whichever pane's backend it opened.
+    pub(crate) localsend: crate::g2::localsend_send::Card,
     // The menu snapshot each side's providers facts ask belongs to; zero while none is out.
     pub(super) asked: [u64; 2],
     pub(super) facts: [Option<Json>; 2],
@@ -38,7 +40,7 @@ pub(crate) struct Senders {
 }
 
 // The pane backend's ordered pipe; false when that backend is gone.
-pub(super) struct Pipe<'a>(pub(super) Option<&'a Backend>);
+pub(crate) struct Pipe<'a>(pub(crate) Option<&'a Backend>);
 
 impl Wire for Pipe<'_> {
     fn send(&self, line: String) -> bool {
@@ -99,6 +101,7 @@ impl Shell {
                 {
                     self.menu.providers.activation = None;
                 }
+                self.localsend_backend_gone(side, cx);
                 return false;
             }
             _ => return false,
@@ -155,6 +158,8 @@ impl Shell {
         if peers {
             self.provider_refresh(window, cx);
         }
+        // The card owns the look, the transfer and its verdict once it stands over the window.
+        self.localsend_reply(side, kind, id, &reply, window, cx);
         false
     }
 
@@ -236,8 +241,6 @@ impl Shell {
         context.taildrop_refreshing = sender.taildrop_refreshing();
         context.taildrop_code = sender.taildrop_code().into();
         context.localsend_installed = sender.row_on(Role::LocalSend) && declared(Role::LocalSend);
-        context.localsend_peers = sender.peers_for(Role::LocalSend);
-        context.localsend_checking = sender.localsend_checking() && !sender.localsend_answered();
         let account = &self.menu.providers.account[side];
         context.dropbox_installed = sender.row_on(Role::Dropbox) && declared(Role::Dropbox);
         context.dropbox_refreshing = sender.db.checking
@@ -319,16 +322,10 @@ impl Shell {
         let catalog = self.locale.catalog.clone();
         let id = chosen.captured.id;
         let actions = match chosen.action.as_str() {
+            // Send with LocalSend is an ordinary leaf: the menu retires and the card takes the job.
             "localsend" => {
-                let backend = self.panes[side]
-                    .as_ref()
-                    .and_then(|host| host.backend.as_ref());
-                self.menu.providers.sides[side].send_localsend(
-                    &Pipe(backend),
-                    &chosen.leaf,
-                    &chosen.paths,
-                    &catalog,
-                )
+                self.localsend_open(side, &chosen.paths, window, cx);
+                Vec::new()
             }
             "airdrop" => {
                 self.airdrop_chosen(side, &chosen.leaf, &chosen.paths, window, cx);

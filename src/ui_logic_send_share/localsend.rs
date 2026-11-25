@@ -1,8 +1,8 @@
 //! LocalSend wording and discovery policy, from ui/js/LocalSend.js; the CLI's refusal stays an untranslated parameter.
 use crate::i18n::I18n;
 
-// Discovery costs over a second of CLI, so a list stays warm this long between menu opens.
-pub const WARM_MS: u64 = 15000;
+// The backend's reason when the LocalSend app already holds discovery's port; the flyout reads it as a neutral wait.
+pub const RUNNING: &str = "LocalSend is already running. Close it, then try again.";
 
 // One file names the file and the device; several are counted, grouped past three figures.
 pub fn sending(i18n: &I18n, peer: &str, paths: &[String]) -> String {
@@ -34,17 +34,6 @@ pub fn missing(i18n: &I18n, reason: Option<&str>) -> String {
 // The one call a menu makes: nothing to send, or no CLI to send it with, each its own sentence.
 pub fn dispatch_empty(i18n: &I18n) -> String {
     i18n.tr("send.providers.empty")
-}
-
-// The LocalSend.qml refresh policy as pure inputs: installed, a list in flight, last answer.
-pub fn should_refresh(installed: bool, checking: bool, asked_at_ms: Option<u64>, now_ms: u64) -> bool {
-    if !installed || checking {
-        return false;
-    }
-    match asked_at_ms {
-        Some(asked) => now_ms.saturating_sub(asked) >= WARM_MS,
-        None => true,
-    }
 }
 
 // The backend names devices the way their owners named them; the menu keys rows by that name.
@@ -107,14 +96,5 @@ mod tests {
         );
         assert_eq!(missing(&i18n, None), "localsend-cli is no longer installed.");
         assert_eq!(missing(&i18n, Some("")), "localsend-cli is no longer installed.");
-    }
-
-    #[test]
-    fn discovery_runs_once_then_rests_for_fifteen_seconds() {
-        assert!(should_refresh(true, false, None, 0));
-        assert!(!should_refresh(false, false, None, 0));
-        assert!(!should_refresh(true, true, None, 0));
-        assert!(!should_refresh(true, false, Some(1000), 1000 + WARM_MS - 1));
-        assert!(should_refresh(true, false, Some(1000), 1000 + WARM_MS));
     }
 }

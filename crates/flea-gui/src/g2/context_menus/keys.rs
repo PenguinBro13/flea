@@ -127,7 +127,9 @@ impl Shell {
                 self.retire_menu(window, cx);
             }
             Outcome::Fire { action, leaf } => {
-                if action != "tags" {
+                // Tags keep the card up for their answer; every other row is a leaf that leaves.
+                let keeps = action == "tags";
+                if !keeps {
                     self.keyboard.context = flea::keys::Context::Listing;
                 }
                 if self.menu.activating || (self.menu.reading && self.menu.pending.is_some()) {
