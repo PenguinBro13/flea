@@ -15,6 +15,19 @@
   check: `text/markdown`'s own `/usr/share/mime/generic-icons` entry is `x-office-document`, not
   `text-x-generic`, so the row's icon name alone cannot carry it. It is a display-mode choice
   over an already-text-shaped file, not client-side content sniffing.
+- The `Send with LocalSend` row never starts discovery by itself, and it holds no device list of
+  its own either: it is an ordinary leaf, and choosing it retires the menu and opens a card
+  (`crates/flea-gui/src/g2/localsend_send`, model in `src/ui_logic_send_share/dialogue.rs`) that
+  owns the look, the pick, the transfer and its end. Discovery runs the LocalSend CLI, which holds
+  TCP and UDP port 53317 for its announcements for the whole four-second look, so a menu that asked
+  on open spent four seconds of every right-click holding that port or failing to take it, and read
+  its refusal as a red disabled row: a network with nobody on it and a running LocalSend app both
+  looked like a broken menu. The card asks, takes the answer, breathes, and asks again only while it
+  stands, so the port is free between looks and nothing is asked once the card is closed; the CLI
+  probes the port once it owns its `localsend.lock` turn and answers that it is taken without
+  binding it. A wait, a network with nobody on it and a port someone else holds are neutral lines
+  above Scan again; red is left to a transfer that came back failed, which is the same rule
+  `provider()` already keeps for a look that has not answered yet.
 - A settled folder size (`src/backend/dirsizewatch.rs`) is kept only when every hard-linked file
   the walk counted has all its names inside the walked tree. A hard link made after that walk,
   from a name outside the tree to a file inside it, raises no inotify event on the counted folders
