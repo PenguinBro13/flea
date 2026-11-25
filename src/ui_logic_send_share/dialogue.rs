@@ -105,22 +105,30 @@ impl Dialogue {
     }
 
     /// Take what this side's sender knows about discovery. A transfer out owns the card meanwhile.
+    /// `refused` is the backend's sentence for a look that could not run at all, which is not the same
+    /// news as a look that ran and found nobody: that one is `Empty`, in the card's own words.
     /// Returns whether the row list moved, so the caller knows to redraw.
     pub fn answer(
         &mut self,
         checking: bool,
         answered: bool,
-        running: bool,
+        refused: Option<String>,
         peers: Vec<String>,
     ) -> bool {
         if !self.opened || matches!(self.phase, Phase::Sending | Phase::Failed) {
             return false;
         }
-        let before = (self.phase, self.peers.clone(), self.cursor);
+        let before = (self.phase, self.peers.clone(), self.cursor, self.note.clone());
         self.peers = peers;
+        // The app holding the port has its own line in the catalog; anything else that stopped a look
+        // is read in the backend's words, since no other sentence explains what went wrong.
+        self.note = match &refused {
+            Some(said) if said != super::localsend::RUNNING => said.clone(),
+            _ => String::new(),
+        };
         self.phase = match () {
             _ if !self.peers.is_empty() => Phase::Ready,
-            _ if running => Phase::Refused,
+            _ if refused.is_some() => Phase::Refused,
             _ if checking => Phase::Looking,
             _ if answered => Phase::Empty,
             _ => Phase::Looking,
@@ -131,7 +139,7 @@ impl Dialogue {
             self.cursor = self.peers.len() - 1;
         }
         // A device that went away mid-look is news the person should see redrawn.
-        (self.phase, self.peers.clone(), self.cursor) != before
+        (self.phase, self.peers.clone(), self.cursor, self.note.clone()) != before
     }
 
     /// The arrows walk the device list only; nothing else has a cursor.

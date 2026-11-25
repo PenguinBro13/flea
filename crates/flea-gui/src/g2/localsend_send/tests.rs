@@ -6,6 +6,7 @@ use crate::{
 };
 use flea::ui_logic_send_share::{
     dialogue::{Phase, SCAN_EVERY},
+    localsend::{NO_DEVICES, RUNNING},
     providers::Facts,
 };
 use gpui::{Context, Entity, KeyDownEvent, Keystroke, TestAppContext, VisualTestContext};
@@ -192,9 +193,17 @@ fn an_answer_puts_the_devices_on_the_card_and_enter_sends(cx: &mut TestAppContex
     });
 }
 
+// The three answers discovery can come back with, in the words the backend actually writes: an empty
+// LAN is nobody's fault, a held port says which app, and a look that could not run says its own piece.
 #[gpui::test]
 fn an_empty_lan_and_a_held_port_each_read_neutrally_and_ask_on_enter(cx: &mut TestAppContext) {
-    for (reason, phase) in [("", Phase::Empty), ("port in use", Phase::Refused)] {
+    let could_not_start = "LocalSend could not start: no terminal.";
+    for (reason, phase, said) in [
+        (NO_DEVICES, Phase::Empty, "No devices found"),
+        ("", Phase::Empty, "No devices found"),
+        (RUNNING, Phase::Refused, "LocalSend is running"),
+        (could_not_start, Phase::Refused, could_not_start),
+    ] {
         let (backend, mut lines) = Backend::test_lines();
         let (entity, cx) = cx.add_window_view(|_, cx| seeded(backend, cx));
         open(&entity, cx);
@@ -204,7 +213,12 @@ fn an_empty_lan_and_a_held_port_each_read_neutrally_and_ask_on_enter(cx: &mut Te
             assert_eq!(card.phase, phase);
             assert!(
                 !card.phase.urgent(),
-                "a wait or an empty LAN is news, not a fault"
+                "a wait, an empty LAN and a refusal are news, not a fault"
+            );
+            assert_eq!(
+                card.caption(&shell.locale.catalog),
+                said,
+                "the line above Scan again"
             );
             shell.localsend_key(&key("enter"), window, cx);
             assert_eq!(

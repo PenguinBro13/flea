@@ -147,13 +147,15 @@ impl Shell {
     /// Put what this side's sender knows about discovery onto the card.
     fn localsend_sync(&mut self, cx: &mut Context<Self>) {
         let side = self.menu.providers.localsend.model.side;
-        let (checking, answered, running, peers) = {
+        let (checking, answered, refused, peers) = {
             let sender = &self.menu.providers.sides[side];
+            let reason = sender.localsend_reason();
             (
                 sender.localsend_checking(),
                 sender.localsend_answered(),
-                // A refusal of its own reads the same as the app holding the port.
-                sender.localsend_running() || !sender.localsend_reason().is_empty(),
+                // An empty network is the one reason that is not a refusal: nobody answered, which is
+                // the card's own sentence. Anything else the CLI managed to say is worth repeating.
+                (!reason.is_empty() && reason != localsend::NO_DEVICES).then(|| reason.to_string()),
                 sender
                     .peers_for(Role::LocalSend)
                     .iter()
@@ -166,7 +168,7 @@ impl Shell {
             .providers
             .localsend
             .model
-            .answer(checking, answered, running, peers)
+            .answer(checking, answered, refused, peers)
         {
             cx.notify();
         }

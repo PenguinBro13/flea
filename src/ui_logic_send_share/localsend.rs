@@ -1,8 +1,12 @@
 //! LocalSend wording and discovery policy, from ui/js/LocalSend.js; the CLI's refusal stays an untranslated parameter.
 use crate::i18n::I18n;
 
-// The backend's reason when the LocalSend app already holds discovery's port; the flyout reads it as a neutral wait.
+// The backend's reason when the LocalSend app already holds discovery's port; the card reads it as a neutral wait.
 pub const RUNNING: &str = "LocalSend is already running. Close it, then try again.";
+
+// The backend's reason when a look ran and nobody answered. That is an empty list, not a look that
+// failed to run: the card keeps them apart, because only the second has words worth repeating.
+pub const NO_DEVICES: &str = "no devices are answering on this network";
 
 // One file names the file and the device; several are counted, grouped past three figures.
 pub fn sending(i18n: &I18n, peer: &str, paths: &[String]) -> String {

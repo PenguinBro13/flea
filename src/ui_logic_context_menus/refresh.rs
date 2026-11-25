@@ -98,8 +98,7 @@ pub fn refreshed_cursor(
             .as_deref()
             .unwrap_or(&[])
             .iter()
-            // A chosen leaf that becomes a busy wait keeps its flyout, as a scan asked for does.
-            .position(|leaf| leaf.id == old_target.id && (!leaf.disabled || leaf.busy)),
+            .position(|leaf| leaf.id == old_target.id && !leaf.disabled),
         _ => None,
     };
     // A flyout that held only a waiting row (AirDrop's Looking for devices…) stays open on the leaves that replace it.

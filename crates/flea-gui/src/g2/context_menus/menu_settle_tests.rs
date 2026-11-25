@@ -130,7 +130,8 @@ fn s11j4_an_app_row_reading_draws_at_rest_and_settles_once(cx: &mut TestAppConte
                 assert_eq!(
                     read.2,
                     if read.0 == Some(Brand::LocalSend) {
-                        // A scan in flight keeps LocalSend reachable to show its Looking row.
+                        // Send with LocalSend is an ordinary leaf now, so it keeps taking keys and the
+                        // pointer whatever the rows that read are doing.
                         (true, true)
                     } else {
                         (false, false)

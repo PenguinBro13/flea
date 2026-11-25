@@ -443,7 +443,7 @@ pub fn answer(op: &str, peer: &str, paths: &[String], id: usize) -> String {
             let rows: Vec<String> = found.iter()
                 .map(|p| format!(r#"{{"name":"{}","address":"{}"}}"#, crate::json::escape(&p.name), crate::json::escape(&p.address)))
                 .collect();
-            let reason = if rows.is_empty() { "no devices are answering on this network" } else { "" };
+            let reason = if rows.is_empty() { flea::ui_logic_send_share::localsend::NO_DEVICES } else { "" };
             format!(r#"{{"t":"localsendpeers","id":{},"peers":[{}],"reason":"{}"}}"#, id, rows.join(","), reason)
         }
         Err(reason) => format!(r#"{{"t":"localsendpeers","id":{},"peers":[],"reason":"{}"}}"#, id, crate::json::escape(&reason)),

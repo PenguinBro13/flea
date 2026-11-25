@@ -1,5 +1,6 @@
 use super::*;
 use crate::i18n::I18n;
+use crate::ui_logic_send_share::localsend;
 
 fn english() -> I18n {
     let none = std::path::PathBuf::from("/nonexistent/flea-dialogue");
@@ -28,7 +29,7 @@ fn opening_asks_once_and_the_first_wait_reads_as_looking() {
 #[test]
 fn an_answer_of_nothing_is_news_rather_than_a_failure() {
     let mut card = open();
-    assert!(card.answer(false, true, false, Vec::new()));
+    assert!(card.answer(false, true, None, Vec::new()));
     assert_eq!(card.phase, Phase::Empty);
     assert!(!card.phase.urgent(), "an empty LAN is not the person's mistake");
     assert_eq!(card.caption(&english()), "No devices found");
@@ -37,7 +38,7 @@ fn an_answer_of_nothing_is_news_rather_than_a_failure() {
 #[test]
 fn a_box_that_owns_the_port_is_told_neutrally() {
     let mut card = open();
-    card.answer(false, true, true, Vec::new());
+    card.answer(false, true, Some(localsend::RUNNING.to_string()), Vec::new());
     assert_eq!(card.phase, Phase::Refused);
     assert!(!card.phase.urgent());
     assert_eq!(card.caption(&english()), "LocalSend is running");
@@ -46,7 +47,7 @@ fn a_box_that_owns_the_port_is_told_neutrally() {
 #[test]
 fn devices_wear_their_names_and_the_cursor_stops_at_the_ends() {
     let mut card = open();
-    card.answer(false, true, false, vec!["One".into(), "Two".into(), "Three".into()]);
+    card.answer(false, true, None, vec!["One".into(), "Two".into(), "Three".into()]);
     assert_eq!(card.phase, Phase::Ready);
     assert!(card.phase.pickable());
     assert!(card.move_cursor(1));
@@ -64,12 +65,12 @@ fn devices_wear_their_names_and_the_cursor_stops_at_the_ends() {
 #[test]
 fn enter_sends_to_the_cursor_and_holds_the_card_for_the_verdict() {
     let mut card = open();
-    card.answer(false, true, false, vec!["One".into(), "Two".into()]);
+    card.answer(false, true, None, vec!["One".into(), "Two".into()]);
     card.move_cursor(1);
     assert_eq!(card.confirm(), vec![Effect::Send { peer: "Two".into() }]);
     assert_eq!(card.phase, Phase::Sending);
     // A look that lands while the transfer runs may not move the card off its device.
-    assert!(!card.answer(true, true, false, vec!["Other".into()]));
+    assert!(!card.answer(true, true, None, vec!["Other".into()]));
     assert_eq!(card.peers, ["One".to_string(), "Two".to_string()]);
     assert_eq!(card.verdict(true, String::new()), vec![Effect::Closed]);
     assert!(!card.opened);
@@ -78,7 +79,7 @@ fn enter_sends_to_the_cursor_and_holds_the_card_for_the_verdict() {
 #[test]
 fn a_failed_transfer_stays_and_reads_in_the_error_ink() {
     let mut card = open();
-    card.answer(false, true, false, vec!["One".into()]);
+    card.answer(false, true, None, vec!["One".into()]);
     card.confirm();
     assert_eq!(card.verdict(false, "Clean Lemon declined.".into()), Vec::new());
     assert!(card.opened, "the person has to be able to read it");
@@ -98,13 +99,13 @@ fn escape_leaves_at_every_point_and_ends_only_a_job_it_was_told() {
         assert_eq!(card.leave(), vec![Effect::Closed]);
     }
     let mut card = open();
-    card.answer(false, true, false, vec!["One".into()]);
+    card.answer(false, true, None, vec!["One".into()]);
     card.confirm();
     card.sent(7);
     // Before the roots line names the job there is nothing to end but the card.
     assert_eq!(card.leave(), vec![Effect::Closed]);
     let mut card = open();
-    card.answer(false, true, false, vec!["One".into()]);
+    card.answer(false, true, None, vec!["One".into()]);
     card.confirm();
     card.sent(7);
     assert!(card.bind_job(7, 41));
@@ -131,12 +132,12 @@ fn empty_refused_and_waiting_each_answer_enter_their_own_way() {
 #[test]
 fn a_device_that_went_away_lands_the_cursor_on_the_last_one_left() {
     let mut card = open();
-    card.answer(false, true, false, vec!["One".into(), "Two".into()]);
+    card.answer(false, true, None, vec!["One".into(), "Two".into()]);
     card.cursor = 1;
-    assert!(card.answer(false, true, false, vec!["One".into()]));
+    assert!(card.answer(false, true, None, vec!["One".into()]));
     assert_eq!(card.cursor, 0);
     // A look that comes back with nobody on the LAN takes the rows with it and says so.
-    assert!(card.answer(false, true, false, Vec::new()));
+    assert!(card.answer(false, true, None, Vec::new()));
     assert_eq!(card.phase, Phase::Empty);
     assert!(card.peers.is_empty());
 }
@@ -146,7 +147,7 @@ fn a_closed_card_answers_nothing_at_all() {
     let mut card = Dialogue::default();
     assert_eq!(card.leave(), Vec::new());
     assert_eq!(card.scan_again(), Vec::new());
-    assert!(!card.answer(true, true, true, vec!["One".into()]));
+    assert!(!card.answer(true, true, Some(localsend::RUNNING.to_string()), vec!["One".into()]));
     assert_eq!(card.confirm(), Vec::new());
 }
 
@@ -155,7 +156,7 @@ fn the_caption_says_the_transfer_and_says_nothing_over_a_device_list() {
     let i18n = english();
     let mut card = open();
     card.paths = vec!["/a/one.txt".into(), "/a/two.txt".into()];
-    card.answer(false, true, false, vec!["One".into()]);
+    card.answer(false, true, None, vec!["One".into()]);
     assert_eq!(card.caption(&i18n), "", "the rows are the message");
     card.confirm();
     assert_eq!(
