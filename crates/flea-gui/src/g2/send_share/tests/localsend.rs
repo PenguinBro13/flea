@@ -103,6 +103,11 @@ fn a_stale_peer_reply_is_dropped_and_the_matching_one_lands() {
     assert_eq!(peers.len(), 1);
     assert_eq!(peers[0].id, "Clean Lemon");
     assert_eq!(peers[0].label, "Clean Lemon");
+    assert_eq!(
+        send.localsend_devices(),
+        vec![("Clean Lemon".to_string(), "192.168.21.23".to_string())],
+        "the card's rows carry the address the wire paired with the name"
+    );
     assert!(!send.localsend_checking());
 }
 

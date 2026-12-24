@@ -8,7 +8,6 @@ use flea::{
     ui_logic_send_share::{
         dialogue::{Effect, Phase, SCAN_EVERY},
         localsend,
-        providers::Role,
     },
 };
 use gpui::{Context, Window};
@@ -156,11 +155,8 @@ impl Shell {
                 // An empty network is the one reason that is not a refusal: nobody answered, which is
                 // the card's own sentence. Anything else the CLI managed to say is worth repeating.
                 (!reason.is_empty() && reason != localsend::NO_DEVICES).then(|| reason.to_string()),
-                sender
-                    .peers_for(Role::LocalSend)
-                    .iter()
-                    .map(|peer| peer.label.clone())
-                    .collect(),
+                // Each device as the wire pairs it: the name a send carries beside its address.
+                sender.localsend_devices(),
             )
         };
         if self

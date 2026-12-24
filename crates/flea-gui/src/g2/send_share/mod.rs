@@ -46,6 +46,8 @@ pub struct ProviderSend {
     // LocalSend discovery: asked only when the person asks, then kept until the next scan.
     ls_asking: Option<u64>,
     ls_peers: Vec<Peer>,
+    // The address each discovered device answered from, keyed by its name, as td_addresses does for Taildrop.
+    ls_addresses: std::collections::HashMap<String, String>,
     ls_reason: String,
     ls_checking: bool,
     ls_answered_once: bool,
@@ -128,6 +130,23 @@ impl ProviderSend {
             Role::Tailscale => self.td_peers.clone(),
             Role::Dropbox | Role::AirDrop => Vec::new(),
         }
+    }
+
+    // The LocalSend card's rows: each device's name — the one a send carries — beside the address
+    // the wire paired it with, which an empty address leaves empty rather than guessing.
+    pub fn localsend_devices(&self) -> Vec<(String, String)> {
+        self.ls_peers
+            .iter()
+            .map(|peer| {
+                (
+                    peer.label.clone(),
+                    self.ls_addresses
+                        .get(&peer.label)
+                        .cloned()
+                        .unwrap_or_default(),
+                )
+            })
+            .collect()
     }
 
     pub fn localsend_checking(&self) -> bool {

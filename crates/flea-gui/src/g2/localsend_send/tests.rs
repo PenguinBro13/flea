@@ -165,6 +165,11 @@ fn an_answer_puts_the_devices_on_the_card_and_enter_sends(cx: &mut TestAppContex
         assert_eq!(card.phase, Phase::Ready);
         assert_eq!(card.peers, vec![DEVICE.to_string()]);
         assert_eq!(
+            card.shows,
+            vec!["Clean Lemon (10.0.0.7)".to_string()],
+            "the row draws the wire's own pairing, name and address"
+        );
+        assert_eq!(
             card.cursor, 0,
             "the first device is the one Enter would take"
         );

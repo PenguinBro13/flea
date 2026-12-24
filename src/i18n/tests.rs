@@ -182,7 +182,7 @@ fn omarchy_words_include_flat_keys_menu_fields_key_names_and_english_fallback() 
 }
 
 // EY-317: Omarchy 4.0.x ships no shell strings, so each omarchy: reference draws Omarchy's English word, never its key.
-const OMARCHY_REFERENCES: [(&str, &str); 17] = [
+const OMARCHY_REFERENCES: [(&str, &str); 18] = [
     ("dialogs.output.cancel", "Cancel"), ("archive.cancel", "Cancel"),
     ("device.unlock.passphrase", "Passphrase"), ("device.menu.open", "Open"),
     ("device.unlock.cancel", "Cancel"), ("picker.portal.cancel", "Cancel"),
@@ -191,7 +191,7 @@ const OMARCHY_REFERENCES: [(&str, &str); 17] = [
     ("trash.confirm.cancel", "Cancel"), ("send.rclone.cancel", "Cancel"),
     ("dialogs.file.cancel", "Cancel"), ("dialogs.file.apply", "Apply"),
     ("network.cancel", "Cancel"), ("keys.label.8dd6857baf02", "Mute"),
-    ("keys.action.mute", "Mute"),
+    ("keys.action.mute", "Mute"), ("menu.localsend.cancel", "Cancel"),
 ];
 
 #[test]

@@ -40,6 +40,7 @@ impl ProviderSend {
         // A row that left the menu keeps no peers from an earlier open, as Taildrop.qml and LocalSend.qml empty theirs.
         if !self.row_on(Role::LocalSend) {
             self.ls_peers.clear();
+            self.ls_addresses.clear();
         }
         if !self.row_on(Role::Tailscale) {
             self.td_peers.clear();
@@ -49,6 +50,7 @@ impl ProviderSend {
         // LocalSend.qml refresh(installed): an uninstalled CLI empties the peers and forgets the answer.
         if facts.localsend_command.is_empty() {
             self.ls_peers.clear();
+            self.ls_addresses.clear();
             self.ls_answered_once = false;
             self.ls_running = false;
             self.ls_reason.clear();
@@ -97,6 +99,7 @@ impl ProviderSend {
         // A switch that hides a row also forgets the peers that row was offering.
         if !self.row_on(Role::LocalSend) {
             self.ls_peers.clear();
+            self.ls_addresses.clear();
         }
         if !self.row_on(Role::Tailscale) {
             self.td_peers.clear();
@@ -144,6 +147,11 @@ impl ProviderSend {
                         id: localsend::row_id(&peer.name).into(),
                         label: peer.name.clone(),
                     })
+                    .collect();
+                // The address each device answered from rides beside its name for the card's rows.
+                self.ls_addresses = peers
+                    .iter()
+                    .map(|peer| (peer.name.clone(), peer.address.clone()))
                     .collect();
                 self.ls_reason = reason;
             }

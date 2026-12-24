@@ -1306,6 +1306,8 @@
   "menu.localsend.looking": "Looking for devices…",
   "menu.localsend.none": "No devices found",
   "menu.localsend.running": "LocalSend is running",
+  "menu.localsend.cancel": "omarchy:shell.common.cancel",
+  "menu.localsend.close": "Close",
   "menu.row.dropbox": "Move to Dropbox",
   "menu.row.share_link": "Copy Share Link",
   "menu.row.trash": "Move to Trash",

@@ -82,8 +82,10 @@ pub struct Dialogue {
     /// The pane backend the paths were taken from, which numbers its own LocalSend requests.
     pub side: usize,
     pub paths: Vec<String>,
-    /// The devices the last look answered with, in the order it answered them.
+    /// The devices the last look answered with, in the order it answered them, by the name a send carries.
     pub peers: Vec<String>,
+    /// The rows as drawn: each name beside the address the wire paired it with.
+    pub shows: Vec<String>,
     pub phase: Phase,
     /// The refusal or failure sentence; empty while there is nothing to say.
     pub note: String,
@@ -107,19 +109,38 @@ impl Dialogue {
     /// Take what this side's sender knows about discovery. A transfer out owns the card meanwhile.
     /// `refused` is the backend's sentence for a look that could not run at all, which is not the same
     /// news as a look that ran and found nobody: that one is `Empty`, in the card's own words.
+    /// Each device arrives as the wire pairs it: the name a send carries, and the address it answered
+    /// from, which the row shows beside it but the send never takes.
     /// Returns whether the row list moved, so the caller knows to redraw.
     pub fn answer(
         &mut self,
         checking: bool,
         answered: bool,
         refused: Option<String>,
-        peers: Vec<String>,
+        peers: Vec<(String, String)>,
     ) -> bool {
         if !self.opened || matches!(self.phase, Phase::Sending | Phase::Failed) {
             return false;
         }
-        let before = (self.phase, self.peers.clone(), self.cursor, self.note.clone());
-        self.peers = peers;
+        let before = (
+            self.phase,
+            self.peers.clone(),
+            self.shows.clone(),
+            self.cursor,
+            self.note.clone(),
+        );
+        // The CLI's own panel writes each row as "Name (address)"; the card draws the same pairing.
+        self.shows = peers
+            .iter()
+            .map(|(name, address)| {
+                if address.is_empty() {
+                    name.clone()
+                } else {
+                    format!("{name} ({address})")
+                }
+            })
+            .collect();
+        self.peers = peers.into_iter().map(|(name, _)| name).collect();
         // The app holding the port has its own line in the catalog; anything else that stopped a look
         // is read in the backend's words, since no other sentence explains what went wrong.
         self.note = match &refused {
@@ -139,7 +160,7 @@ impl Dialogue {
             self.cursor = self.peers.len() - 1;
         }
         // A device that went away mid-look is news the person should see redrawn.
-        (self.phase, self.peers.clone(), self.cursor, self.note.clone()) != before
+        (self.phase, self.peers.clone(), self.shows.clone(), self.cursor, self.note.clone()) != before
     }
 
     /// The arrows walk the device list only; nothing else has a cursor.
