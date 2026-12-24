@@ -313,16 +313,15 @@ fn send_with_cancel(name: &str, paths: &[String], limit: Duration, cancel: &Atom
     if paths.is_empty() {
         return Err("LocalSend was given nothing to send.".into());
     }
-    // localsend-cli takes files only and refuses a folder with "Not a file", so the folder is named here.
+    // The CLI would collect a folder recursively, but the card sends the rows the listing shows, so a folder is named here.
     if let Some(folder) = paths.iter().find(|p| flea::bytename::view(p).is_dir()) {
         let leaf = flea::bytename::view(folder).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| folder.clone());
         return Err(format!("{} is a folder, and LocalSend sends only files.", leaf));
     }
-    let mut args: Vec<String> = Vec::new();
-    for path in paths {
-        args.push("-f".into());
-        args.push(path.clone());
-    }
+    // The 1.19 CLI takes the files as positional arguments of the `send` subcommand and opens the
+    // discovered-device list for Enter to pick from; the `-f` flag of the older CLI no longer exists.
+    let mut args: Vec<String> = vec!["send".into()];
+    args.extend(paths.iter().cloned());
     let _turn = match take_turn(cancel, wait) {
         Turn::Held(file) => file,
         Turn::Busy => return Err(BUSY.into()),
