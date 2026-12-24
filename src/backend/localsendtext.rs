@@ -39,7 +39,9 @@ pub fn parse_peers(text: &str) -> Vec<Peer> {
         if let (Some(open), Some(close)) = (row.rfind(" ("), row.rfind(')')) {
             if open < close {
                 let name = row[..open].trim().to_string();
-                let address = row[open + 2..close].trim().to_string();
+                // The panel may draw a status glyph after the address inside the same parentheses;
+                // an address holds no space, so the first word is all there is to take.
+                let address = row[open + 2..close].split_whitespace().next().unwrap_or("").to_string();
                 if index > 0 && !name.is_empty() && !out.iter().any(|p| p.index == index) {
                     out.push(Peer { index, name, address });
                 }
@@ -127,6 +129,15 @@ mod tests {
         assert_eq!(peers[0].index, 1);
         assert_eq!(peers[0].name, "Clean Lemon");
         assert_eq!(peers[0].address, "192.168.21.23");
+    }
+
+    #[test]
+    fn a_status_glyph_drawn_after_the_address_is_not_part_of_it() {
+        let panel = "[1] Clean Grape (192.168.1.67 ←→)\n[2] Clean Lemon (192.168.21.23)";
+        let peers = parse_peers(panel);
+        assert_eq!(peers.len(), 2);
+        assert_eq!(peers[0].address, "192.168.1.67");
+        assert_eq!(peers[1].address, "192.168.21.23");
     }
 
     #[test]
